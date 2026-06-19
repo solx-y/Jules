@@ -1,0 +1,105 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum Plan {
+  FREE
+  PAID
+}
+
+model User {
+  id           String           @id @default(uuid())
+  firebaseUid  String           @unique
+  email        String           @unique
+  role         Role             @default(USER)
+  plan         Plan             @default(FREE)
+  sessions     Session[]
+  files        File[]
+  adminLogs    AdminLog[]
+  usage        UsageAnalytics[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model AIModel {
+  id              String           @id @default(uuid())
+  name            String
+  provider        String           // e.g., openai, anthropic, google, custom
+  baseUrl         String?          // Custom endpoint URL
+  encryptedApiKey String
+  modelId         String           // The actual model name like "gpt-4"
+  params          Json?            // Default parameters (temperature, etc.)
+  isFree          Boolean          @default(true)
+  price           Decimal?         @default(0.0)
+  enabled         Boolean          @default(true)
+  usage           UsageAnalytics[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model Session {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  messages  Message[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role      String   // user, assistant, system
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model File {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  path        String   // Relative path within user workspace
+  name        String
+  isDirectory Boolean  @default(false)
+  contentKey  String?  // Reference to object storage or local path
+  parentId    String?
+  parent      File?    @relation("FileHierarchy", fields: [parentId], references: [id])
+  children    File[]   @relation("FileHierarchy")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, path])
+}
+
+model AdminLog {
+  id        String   @id @default(uuid())
+  adminId   String
+  admin     User     @relation(fields: [adminId], references: [id])
+  action    String   // e.g., "CREATE_MODEL", "UPGRADE_USER", "BAN_USER"
+  details   Json?
+  timestamp DateTime @default(now())
+}
+
+model UsageAnalytics {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  modelId   String
+  model     AIModel  @relation(fields: [modelId], references: [id])
+  tokensUsed Int      @default(0)
+  promptTokens Int    @default(0)
+  completionTokens Int @default(0)
+  timestamp DateTime @default(now())
+}
